@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import PageLoader from './PageLoader';
 import { useAuthStore } from '../../stores/authStore';
 import { useUiStore } from '../../stores/uiStore';
 import { navItems } from '../../config/navigation';
@@ -36,7 +37,7 @@ export default function MainLayout() {
       <div className="main-area">
         <Header />
         <div className="page-content">
-          <Outlet />
+          <PageLoader key={location.pathname}><Outlet /></PageLoader>
         </div>
       </div>
     </div>

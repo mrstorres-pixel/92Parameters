@@ -8,6 +8,7 @@
     "test:browser": "node tests/cashOutFlow.browser.mjs",
     "test:secure-browser": "node tests/securePos.browser.mjs",
     "test:startup-browser": "node tests/startup.browser.mjs",
+    "test:performance-browser": "node tests/performance.browser.mjs",
     "preview:secure": "node scripts/previewSecurePos.mjs",
     "dev": "vite",
     "build": "vite build",

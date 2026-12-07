@@ -1,26 +1,29 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, useEffect, useState } from 'react';
 import { HashRouter, Routes, Route } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
 import { ToastProvider } from './components/common/Toast';
 import { seedDatabase } from './utils/seedData';
 import MainLayout from './components/layout/MainLayout';
 import LoginScreen from './pages/LoginScreen';
-import Dashboard from './pages/Dashboard';
-import PointOfSale from './pages/PointOfSale';
-import ProductManagement from './pages/ProductManagement';
-import Inventory from './pages/Inventory';
-import Ingredients from './pages/Ingredients';
-import TimeTracking from './pages/TimeTracking';
-import CashManagement from './pages/CashManagement';
-import BusinessReport from './pages/BusinessReport';
-import TransactionReport from './pages/TransactionReport';
-import VoidLog from './pages/VoidLog';
-import StaffManagement from './pages/StaffManagement';
-import CustomerMembership from './pages/CustomerMembership';
-import MemberPortal from './pages/MemberPortal';
-import AuditLog from './pages/AuditLog';
-import Maintenance from './pages/Maintenance';
-import Kitchen from './pages/Kitchen';
+import PageLoader from './components/layout/PageLoader';
+
+// Download each workspace only when it is opened, keeping the PIN screen small.
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const PointOfSale = lazy(() => import('./pages/PointOfSale'));
+const ProductManagement = lazy(() => import('./pages/ProductManagement'));
+const Inventory = lazy(() => import('./pages/Inventory'));
+const Ingredients = lazy(() => import('./pages/Ingredients'));
+const TimeTracking = lazy(() => import('./pages/TimeTracking'));
+const CashManagement = lazy(() => import('./pages/CashManagement'));
+const BusinessReport = lazy(() => import('./pages/BusinessReport'));
+const TransactionReport = lazy(() => import('./pages/TransactionReport'));
+const VoidLog = lazy(() => import('./pages/VoidLog'));
+const StaffManagement = lazy(() => import('./pages/StaffManagement'));
+const CustomerMembership = lazy(() => import('./pages/CustomerMembership'));
+const MemberPortal = lazy(() => import('./pages/MemberPortal'));
+const AuditLog = lazy(() => import('./pages/AuditLog'));
+const Maintenance = lazy(() => import('./pages/Maintenance'));
+const Kitchen = lazy(() => import('./pages/Kitchen'));
 
 export default function App() {
   const currentStaff = useAuthStore(s => s.currentStaff);
@@ -42,7 +45,7 @@ export default function App() {
     <ToastProvider>
       <HashRouter>
         <Routes>
-          <Route path="/member/:code" element={<MemberPortal />} />
+          <Route path="/member/:code" element={<PageLoader><MemberPortal /></PageLoader>} />
         </Routes>
       </HashRouter>
     </ToastProvider>
