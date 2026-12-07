@@ -403,6 +403,22 @@ try {
   await kitchen
     .getByText("No tickets in this view.", { exact: true })
     .waitFor();
+  const staleTicket = (await db.query("select id from kitchen_tickets limit 1"))
+    .rows[0];
+  const conflict = await kitchen.evaluate(async (ticket) => {
+    const response = await fetch("/api/kitchen/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ticketId: ticket.id,
+        revision: -1,
+        action: "complete",
+      }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, staleTicket);
+  assert.equal(conflict.status, 409);
+  assert.match(conflict.body.message, /Ticket changed/);
   await kitchen
     .getByRole("button", { name: "Completed / cancelled", exact: true })
     .click();
