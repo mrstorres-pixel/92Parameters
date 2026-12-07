@@ -40,6 +40,7 @@ export async function createSecureDb() {
       "20260530_membership_rules.sql",
       "20261123123549_report_snapshot_performance.sql",
       "20261123123552_secure_pos_kitchen.sql",
+      "20261207133222_prevent_conflict_retry_loop.sql",
     ])
       await db.exec(await sql(name));
     await db.exec(`grant all on all tables in schema public to service_role;grant all on all sequences in schema public to service_role;

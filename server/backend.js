@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { checkReadiness } from "./readiness.js";
 import {
   ACTIVE_PAYMENT_METHODS,
   isRetiredMilkProduct,
@@ -47,7 +48,7 @@ export function getAdmin() {
 const unwrap = ({ data, error }) => {
   if (error)
     throw Object.assign(new Error(error.message), {
-      status: error.code === "40001" ? 409 : error.code === "23505" ? 409 : 400,
+      status: ["PT409", "40001", "23505"].includes(error.code) ? 409 : 400,
     });
   return data;
 };
@@ -269,18 +270,7 @@ export function createHandler({
         return found;
       };
       if (path === "health") {
-        const probe = await admin
-          .from("app_sessions")
-          .select("token_hash,staff_id,auth_version,expires_at")
-          .limit(0);
-        // PostgREST may return an empty 404 body for HEAD, which the SDK
-        // normalizes to a successful 204. A GET probe must confirm real schema.
-        if (probe.error || probe.status !== 200 || !Array.isArray(probe.data))
-          fail(
-            503,
-            "Database preparation is incomplete or unavailable. Check the café preparation SQL and server settings.",
-          );
-        return send(res, 200, { ready: true });
+        return send(res, 200, await checkReadiness(admin));
       }
       if (path === "session" && req.method === "POST") {
         const actor = await checkedPin(body.pin);

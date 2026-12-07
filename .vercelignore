@@ -4,5 +4,6 @@ scripts/*
 !scripts/prepareStaffPins.mjs
 !scripts/checkSecureSetup.mjs
 !scripts/checkDailyAccess.mjs
+!scripts/checkConnectivity.mjs
 docs/
 supabase/
