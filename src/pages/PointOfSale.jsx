@@ -72,8 +72,13 @@ export default function PointOfSale() {
     if(poll.busy||(background&&(document.hidden||Date.now()<poll.nextAttempt)))return;
     poll.busy=true;
     try{
-      const bills=await loadOpenBills();
-      const orders=secureBackend?await api('orders',{timeoutMs:15000}):null;
+      const results=await Promise.allSettled([
+        loadOpenBills(),
+        secureBackend?api('orders',{timeoutMs:15000}):Promise.resolve(null),
+      ]);
+      const failed=results.find(result=>result.status==='rejected');
+      if(failed)throw failed.reason;
+      const [bills,orders]=results.map(result=>result.value);
       setRunningBills(bills);if(secureBackend)setOpenOrders(orders);
       poll.failures=0;poll.nextAttempt=0;
     }catch(e){

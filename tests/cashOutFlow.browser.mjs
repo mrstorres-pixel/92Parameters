@@ -144,6 +144,7 @@ let browser,
   failReports = false,
   setupMissing = false;
 const pageErrors = [];
+const searchRequests = [];
 try {
   await server.listen();
   const baseUrl = `http://127.0.0.1:${server.httpServer.address().port}`;
@@ -217,6 +218,8 @@ try {
           });
         const params = request.postDataJSON(),
           keys = Object.keys(params);
+        if (name === "report_transactions_v2" && params.p_search)
+          searchRequests.push(params.p_search);
         if (params.p_search === "slow")
           await new Promise((resolve) => setTimeout(resolve, 250));
         const result = await database.transaction(async (connection) => {
@@ -844,13 +847,33 @@ try {
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByText("Page 2 of 3").waitFor();
   await salesCard().getByText("₱12,205.00", { exact: true }).waitFor();
-  await page.getByLabel("Search receipts").fill("R121");
+  const beforeTyping = searchRequests.length;
+  await page
+    .getByLabel("Search receipts")
+    .pressSequentially("R121", { delay: 40 });
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Export all matching receipts" })
+      .isDisabled(),
+    true,
+  );
   await page
     .getByText("Showing 1 matching record in the full period")
     .waitFor();
+  assert.deepEqual(
+    searchRequests.slice(beforeTyping),
+    ["R121"],
+    "Typing must run one complete report query, not one per character",
+  );
   await page.getByLabel("Payment method").selectOption("GCash");
   await page.getByText("GCash portions: ₱40.00", { exact: true }).waitFor();
+  const slowRequest = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/rpc/report_transactions_v2") &&
+      request.postDataJSON()?.p_search === "slow",
+  );
   await page.getByLabel("Search receipts").fill("slow");
+  await slowRequest;
   await page.getByLabel("Search receipts").fill("R121");
   await page
     .getByText("Showing 1 matching record in the full period")
