@@ -4,6 +4,7 @@ import { reportDateTime } from "../utils/reportDates";
 import "../styles/reports.css";
 import "../styles/kitchen.css";
 import useKitchenSound from "../hooks/useKitchenSound";
+import { pollRetryDelay } from "../utils/polling";
 
 export function useKitchenFeed(onTickets) {
   const notify = useRef(onTickets);
@@ -13,19 +14,26 @@ export function useKitchenFeed(onTickets) {
     [lastSync, setLastSync] = useState(null),
     [error, setError] = useState("");
   const cursor = useRef(null),
+    failures = useRef(0),
+    nextAttempt = useRef(0),
     lastFull = useRef(0),
     busy = useRef(false),
     alive = useRef(false),
     request = useRef(null);
-  const refresh = useCallback(async (full = false) => {
-    if (busy.current || !alive.current) return;
+  const refresh = useCallback(async (full = false, force = false) => {
+    if (
+      busy.current ||
+      !alive.current ||
+      (!force && Date.now() < nextAttempt.current)
+    )
+      return;
     busy.current = true;
     request.current = new AbortController();
     full = full || Date.now() - lastFull.current > 30000;
     try {
       const data = await api(
         `kitchen${!full && cursor.current ? `?since=${encodeURIComponent(cursor.current)}` : ""}`,
-        { signal: request.current.signal },
+        { signal: request.current.signal, timeoutMs: 15000 },
       );
       if (!alive.current) return;
       notify.current?.(data.tickets);
@@ -56,11 +64,15 @@ export function useKitchenFeed(onTickets) {
       setLastSync(data.asOf);
       setStatus("connected");
       setError("");
+      failures.current = 0;
+      nextAttempt.current = 0;
     } catch (e) {
       if (alive.current && e.name !== "AbortError") {
         setStatus("offline");
         setError(e.message);
         cursor.current = null;
+        failures.current++;
+        nextAttempt.current = Date.now() + pollRetryDelay(failures.current);
       }
     } finally {
       busy.current = false;
@@ -72,7 +84,9 @@ export function useKitchenFeed(onTickets) {
     const timer = setInterval(() => {
         if (!document.hidden) refresh();
       }, 2000),
-      focus = () => refresh(true);
+      focus = () => {
+        if (!document.hidden) refresh(true);
+      };
     window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", focus);
     return () => {
@@ -156,7 +170,7 @@ export default function Kitchen() {
           </button>
           <button
             className="btn btn-secondary"
-            onClick={() => feed.refresh(true)}
+            onClick={() => feed.refresh(true, true)}
           >
             Refresh tickets
           </button>

@@ -14,6 +14,7 @@ export default function SecureBoundary({ children }) {
   useEffect(() => {
     if (!secureBackend) return;
     const abort = new AbortController();
+    setError("");
     (async () => {
       try {
         await api("health", { signal: abort.signal });
@@ -39,13 +40,14 @@ export default function SecureBoundary({ children }) {
       <h1>
         {status === "loading"
           ? "Connecting to the café…"
-          : "Secure connection needs attention"}
+          : "Unable to connect to the café"}
       </h1>
       {error && <p role="alert">{error}</p>}
       {status === "error" && (
         <button
           className="btn btn-primary"
           onClick={() => {
+            setError("");
             setStatus("loading");
             setAttempt((v) => v + 1);
           }}

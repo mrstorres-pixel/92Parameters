@@ -18,6 +18,7 @@ import PaymentModal from '../components/pos/PaymentModal';
 import ReceiptModal from '../components/pos/ReceiptModal';
 import { CATEGORIES } from '../config/categories';
 import {api,secureBackend} from '../utils/secureApi';
+import {pollRetryDelay} from '../utils/polling';
 
 export default function PointOfSale() {
   const [products, setProducts] = useState([]);
@@ -41,6 +42,7 @@ export default function PointOfSale() {
   const [openOrders,setOpenOrders]=useState([]),[sendingKitchen,setSendingKitchen]=useState(false),[loadingOrder,setLoadingOrder]=useState(false);
   const dispatchRef=useRef(null);
   const billLockRef=useRef(false);
+  const billRefreshRef=useRef({busy:false,failures:0,nextAttempt:0});
   const [savingBill,setSavingBill]=useState(false);
   const hasFood=cart.some(item=>item.prepStation==='kitchen'&&item.reportingType!=='waste'&&item.reportingType!=='packaging');
   const currentStaff = useAuthStore(s => s.currentStaff);
@@ -53,18 +55,31 @@ export default function PointOfSale() {
 
   useEffect(() => {
     db.products.toArray().then(setProducts);
-    refreshBills();
-    const interval = setInterval(refreshBills, 10000);
-    const onFocus = () => refreshBills();
+    refreshBills({background:true});
+    const interval = setInterval(()=>refreshBills({background:true}), 10000);
+    const onFocus = () => refreshBills({background:true});
     window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange',onFocus);
     return () => {
       clearInterval(interval);
       window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange',onFocus);
     };
   }, []);
 
-  async function refreshBills() {
-    try{setRunningBills(await loadOpenBills());if(secureBackend)setOpenOrders(await api('orders'));}catch(e){toast(e.message,'error');}
+  async function refreshBills({background=false}={}) {
+    const poll=billRefreshRef.current;
+    if(poll.busy||(background&&(document.hidden||Date.now()<poll.nextAttempt)))return;
+    poll.busy=true;
+    try{
+      const bills=await loadOpenBills();
+      const orders=secureBackend?await api('orders',{timeoutMs:15000}):null;
+      setRunningBills(bills);if(secureBackend)setOpenOrders(orders);
+      poll.failures=0;poll.nextAttempt=0;
+    }catch(e){
+      poll.failures++;poll.nextAttempt=Date.now()+pollRetryDelay(poll.failures);
+      if(!background||poll.failures===1)toast(e.message,'error');
+    }finally{poll.busy=false;}
   }
   function ensureOrder(){
     if(kitchenOrder)return kitchenOrder;
