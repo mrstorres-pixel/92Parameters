@@ -53,6 +53,13 @@ export function CashierTransactionTotals({ data }) {
   return (
     <section aria-label="Today's transaction summary">
       <div className="report-metrics">
+        <div className="cashier-total-sales">
+          <Metric
+            label="Total sales today"
+            value={t.salesReady ? money(t.salesCents) : "Needs review"}
+            note="All payment methods · completed sales after discounts"
+          />
+        </div>
         <Metric label="Cash sales today" value={paid(t.cashSalesCents)} />
         <Metric
           label="Bank Transfer today"

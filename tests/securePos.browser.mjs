@@ -640,6 +640,11 @@ try {
     .getByRole("button", { name: "Refresh report", exact: true })
     .click();
   await cashier.getByText("Cash sales today", { exact: true }).waitFor();
+  await cashier
+    .getByRole("heading", { name: "Total sales today", exact: true })
+    .locator("..")
+    .getByText("₱250.00", { exact: true })
+    .waitFor();
   await cashier.getByText("Grab today", { exact: true }).waitFor();
   await cashier.getByText("Bank Transfer today", { exact: true }).waitFor();
   await cashier.getByText("Cash sales − cash out", { exact: true }).waitFor();

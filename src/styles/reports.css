@@ -272,6 +272,9 @@
   color: var(--text-secondary);
   font-size: 0.875rem;
 }
+.cashier-total-sales {
+  grid-column: 1 / -1;
+}
 .report-metrics,
 .reports-surface .stat-grid {
   display: grid;

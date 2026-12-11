@@ -166,8 +166,9 @@ test("API enforces today across staff, full exports, private costs, midnight and
     assert.equal(first.data.matchingCount, 1105);
     assert.equal(first.data.transactions.length, 50);
     assert.equal(first.data.totals.cashSalesCents, 552 * 15000);
+    assert.equal(first.data.totals.salesCents, 1105 * 15000);
+    assert.equal(first.data.totals.salesReady, true);
     for (const key of [
-      "salesCents",
       "cogsCents",
       "grossProfitCents",
       "operatingCashOutCents",

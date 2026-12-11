@@ -77,6 +77,8 @@ test("cashier summaries reconcile full-day split portions and subtract withdrawa
     ]);
     const snapshot = await business(db, 100, 200);
     const all = cashierReport(snapshot, { p_limit: 0 });
+    assert.equal(all.totals.salesCents, 20000);
+    assert.equal(all.totals.salesReady, true);
     assert.equal(all.totals.cashSalesCents, 12000);
     assert.equal(all.totals.grabSalesCents, 3000);
     assert.equal(all.totals.bankTransferSalesCents, 4000);
