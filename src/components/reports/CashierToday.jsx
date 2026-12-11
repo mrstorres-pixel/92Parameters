@@ -44,6 +44,51 @@ export function TodayPeriod({ bounds }) {
     </p>
   );
 }
+export function CashierTransactionTotals({ data }) {
+  const t = data.totals;
+  const paid = (cents) => (t.paymentsReady ? money(cents) : "Needs review");
+  const other = (data.paymentBreakdown || []).filter(
+    (p) => !["Cash", "Grab", "Bank Transfer"].includes(p.name),
+  );
+  return (
+    <section aria-label="Today's transaction summary">
+      <div className="report-metrics">
+        <Metric label="Cash sales today" value={paid(t.cashSalesCents)} />
+        <Metric
+          label="Bank Transfer today"
+          value={paid(t.bankTransferSalesCents)}
+        />
+        <Metric label="Grab today" value={paid(t.grabSalesCents)} />
+        <Metric
+          label="Cash sales − cash out"
+          value={
+            t.paymentsReady && t.cashReady
+              ? money(t.cashSalesCents - t.cashOutCents)
+              : "Needs review"
+          }
+          note={`Cash out: ${t.cashReady ? money(t.cashOutCents) : "Needs review"}`}
+        />
+      </div>
+      <p className="report-help">
+        Cash sales − cash out excludes manual cash in. It is not profit or the
+        drawer balance.
+      </p>
+      {other.length > 0 && (
+        <details className="report-explanation">
+          <summary>Other payment totals today</summary>
+          <div className="payment-total-grid">
+            {other.map((p) => (
+              <div key={p.name} className="payment-total-item">
+                <span>{p.name}</span>
+                <strong>{paid(p.amountCents)}</strong>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
 export default function CashierToday() {
   const day = useCashierDay(true),
     [reload, setReload] = useState(0),

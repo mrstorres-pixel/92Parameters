@@ -7,7 +7,7 @@ import PaymentProofViewer from "../components/pos/PaymentProofViewer";
 import { api, secureBackend } from "../utils/secureApi";
 import useCashierDay from "../hooks/useCashierDay";
 import {
-  CashierCashTotals,
+  CashierTransactionTotals,
   TodayPeriod,
 } from "../components/reports/CashierToday";
 import { useToast } from "../components/common/Toast";
@@ -169,7 +169,7 @@ export default function TransactionReport() {
     });
   function load() {
     if (isCashier) cashierDay.refresh();
-    setReload((value) => value + 1);
+    else setReload((value) => value + 1);
   }
 
   async function restoreTransactionIngredients(txn, staff, reason) {
@@ -416,6 +416,18 @@ export default function TransactionReport() {
         </button>
       }
     >
+      {isCashier && (
+        <ReportState
+          state={
+            rangeError
+              ? { status: "error", error: new Error(rangeError) }
+              : state
+          }
+        />
+      )}
+      {isCashier && report && !rangeError && (
+        <CashierTransactionTotals data={report} />
+      )}
       <div className="report-filters">
         <div className="report-filters-primary">
           <div className="search-bar">
@@ -481,24 +493,27 @@ export default function TransactionReport() {
             </label>
           </div>
         </details>
-        <p className="report-help report-matching-count">
-          Showing {report?.matchingCount || 0} matching record
-          {report?.matchingCount !== 1 ? "s" : ""} in the full period
-        </p>
+        {report && (
+          <p className="report-help report-matching-count">
+            Showing {report?.matchingCount || 0} matching record
+            {report?.matchingCount !== 1 ? "s" : ""}{" "}
+            {isCashier ? "today" : "in the full period"}
+          </p>
+        )}
       </div>
 
-      {!rangeError && <ReportState state={state} />}
+      {!isCashier && (
+        <ReportState
+          state={
+            rangeError
+              ? { status: "error", error: new Error(rangeError) }
+              : state
+          }
+        />
+      )}
       {report && !rangeError && (
         <>
-          {isCashier ? (
-            <>
-              <CashierCashTotals data={report} />
-              <p className="report-help">
-                {report.totals.transactionCount} customer transactions today.
-                Totals cover all of today; filters change the receipt list.
-              </p>
-            </>
-          ) : (
+          {!isCashier && (
             <div className="stat-grid">
               <div className="stat-card">
                 <div className="stat-label">
@@ -586,7 +601,7 @@ export default function TransactionReport() {
           )}
           <p className="report-help">
             {isCashier
-              ? "Cash summaries cover all of today; filters change the receipt list."
+              ? "Today’s summaries stay the same when you search or filter receipts."
               : "Summaries cover all matching records, not just this page."}{" "}
             Waste-only entries are excluded from customer counts; free customer
             sales are included.

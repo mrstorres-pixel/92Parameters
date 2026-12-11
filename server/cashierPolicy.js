@@ -128,8 +128,27 @@ export function cashierReport(snapshot, params = {}) {
         .reduce((n, p) => n + p.amountCents, 0),
     0,
   );
+  const paymentTotals = new Map();
+  for (const tx of complete)
+    for (const payment of tx.report?.payments || [])
+      paymentTotals.set(
+        payment.method,
+        (paymentTotals.get(payment.method) || 0) + payment.amountCents,
+      );
+  const paymentBreakdown = [...paymentTotals].map(([name, amountCents]) => ({
+    name,
+    amountCents,
+  }));
   const totals = {
     cashSalesCents,
+    grabSalesCents: paymentTotals.get("Grab") || 0,
+    bankTransferSalesCents: paymentTotals.get("Bank Transfer") || 0,
+    paymentsReady:
+      snapshot.totals.salesReady &&
+      complete.every(
+        (tx) =>
+          !tx.report.issues.some((issue) => issue.code === "payment_mismatch"),
+      ),
     cashInCents: snapshot.totals.cashInCents,
     cashOutCents: snapshot.totals.cashOutCents,
     cashReady: snapshot.totals.cashReady,
@@ -145,6 +164,7 @@ export function cashierReport(snapshot, params = {}) {
     currency: snapshot.currency,
     cashEntries,
     totals,
+    paymentBreakdown,
     access: { dateScope: "today" },
   };
   if (params.kind === "cash") {
@@ -222,7 +242,20 @@ export function cashierReport(snapshot, params = {}) {
       limit === 0
         ? selected.slice(offset)
         : selected.slice(offset, offset + Math.min(limit, 200)),
-    selectedPaymentCents: null,
-    paymentBreakdown: [],
+    selectedPaymentCents: selected
+      .filter((tx) => tx.status === "completed")
+      .reduce(
+        (sum, tx) =>
+          sum +
+          (tx.report?.payments || [])
+            .filter(
+              (p) =>
+                !params.p_payment ||
+                params.p_payment === "All" ||
+                p.method === params.p_payment,
+            )
+            .reduce((n, p) => n + p.amountCents, 0),
+        0,
+      ),
   };
 }
