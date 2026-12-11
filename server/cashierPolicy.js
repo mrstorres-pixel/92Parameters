@@ -140,6 +140,8 @@ export function cashierReport(snapshot, params = {}) {
     amountCents,
   }));
   const totals = {
+    salesCents: snapshot.totals.salesCents,
+    salesReady: snapshot.totals.salesReady,
     cashSalesCents,
     grabSalesCents: paymentTotals.get("Grab") || 0,
     bankTransferSalesCents: paymentTotals.get("Bank Transfer") || 0,
