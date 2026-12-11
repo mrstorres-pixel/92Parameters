@@ -1,0 +1,65 @@
+.payment-proof {
+  padding: 16px;
+  margin: 16px 0;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+}
+.payment-proof h3 {
+  font-size: 1.125rem;
+}
+.payment-proof p {
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+  margin: 8px 0;
+}
+.payment-proof video,
+.payment-proof img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 340px;
+  max-height: min(340px, 45dvh);
+  object-fit: contain;
+  background: #111;
+  margin: 12px 0;
+}
+.payment-proof button {
+  min-height: 48px;
+  margin: 4px 8px 4px 0;
+}
+.payment-split-row input {
+  font-size: 16px;
+}
+.order-kitchen-status {
+  border: 1px solid var(--border);
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  font-size: 0.9375rem;
+}
+.order-kitchen-status strong {
+  display: block;
+}
+.payment-method {
+  color: var(--text-primary);
+  font: inherit;
+}
+.cart-order-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.cart-order-actions .btn {
+  min-height: 48px;
+  padding: 10px;
+  white-space: normal;
+}
+.cart-order-actions > .btn:last-child:nth-child(odd) {
+  grid-column: 1/-1;
+}
+.order-kitchen-status a {
+  color: var(--accent);
+  display: inline-block;
+  min-height: 44px;
+  padding-top: 12px;
+}

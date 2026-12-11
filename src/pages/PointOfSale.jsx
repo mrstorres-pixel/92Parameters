@@ -19,6 +19,7 @@ import ReceiptModal from '../components/pos/ReceiptModal';
 import { CATEGORIES } from '../config/categories';
 import {api,secureBackend} from '../utils/secureApi';
 import {pollRetryDelay} from '../utils/polling';
+import '../styles/pos.css';
 
 export default function PointOfSale() {
   const [products, setProducts] = useState([]);

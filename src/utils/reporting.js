@@ -1,5 +1,6 @@
 import { supabase } from "../db/database";
 import { formatCurrency } from "./formatters";
+import { api, secureBackend } from "./secureApi";
 
 export const REPORT_MIGRATION_URL =
   "https://github.com/mrstorres-pixel/92Parameters/blob/reports-overhaul-v2/supabase/migrations/20261123021642_reports_v2.sql";
@@ -17,15 +18,29 @@ function validateMoney(value) {
     if (item && typeof item === "object") validateMoney(item);
   }
 }
-export async function requestReport(name, params, signal) {
-  const { data, error } = await supabase.rpc(name, params).abortSignal(signal);
-  if (error) {
+export async function requestReport(name, params, signal, timeoutMs = 25000) {
+  let data;
+  try {
+    if (secureBackend)
+      data = await api(`data/rpc/${name}`, {
+        method: "POST",
+        body: params,
+        signal,
+        timeoutMs,
+      });
+    else {
+      const response = await supabase.rpc(name, params).abortSignal(signal);
+      if (response.error) throw response.error;
+      data = response.data;
+    }
+  } catch (error) {
     const failure = new Error(
       error.message || "Could not load the complete report.",
     );
     failure.setupRequired = ["PGRST202", "42883", "42703", "42P01"].includes(
       error.code,
     );
+    failure.name = error.name || "Error";
     throw failure;
   }
   if (!data || data.version !== 2)

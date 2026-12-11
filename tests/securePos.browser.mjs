@@ -110,16 +110,37 @@ try {
           };
         }
       };
-      const getUserMedia = async () => {
+      window.cameraRequests = [];
+      window.zoomRequests = [];
+      const getUserMedia = async (constraints) => {
         if (window.denyCamera)
           throw new DOMException("Denied", "NotAllowedError");
+        const selected = constraints.video.deviceId?.exact || "rear-wide";
+        window.cameraRequests.push(selected);
+        const controls = (track) => {
+          Object.defineProperty(track, "getSettings", {
+            value: () => ({ deviceId: selected }),
+            configurable: true,
+          });
+          Object.defineProperty(track, "getCapabilities", {
+            value: () => ({ zoom: { min: 1, max: 4 } }),
+            configurable: true,
+          });
+          Object.defineProperty(track, "applyConstraints", {
+            value: async (c) => {
+              window.zoomRequests.push(c);
+            },
+            configurable: true,
+          });
+          return track;
+        };
         const canvas = document.createElement("canvas");
-        canvas.width = 640;
-        canvas.height = 480;
+        canvas.width = 1600;
+        canvas.height = 1200;
         const ctx = canvas.getContext("2d");
         const draw = () => {
           ctx.fillStyle = "white";
-          ctx.fillRect(0, 0, 640, 480);
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.fillStyle = "black";
           ctx.font = "30px sans-serif";
           ctx.fillText("TEST PAYMENT APPROVED", 40, 100);
@@ -144,13 +165,13 @@ try {
           Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
             configurable: true,
             get() {
-              return 640;
+              return 1600;
             },
           });
           Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", {
             configurable: true,
             get() {
-              return 480;
+              return 1200;
             },
           });
           HTMLMediaElement.prototype.play = async () => {};
@@ -165,9 +186,11 @@ try {
               ...args,
             );
           };
-          return { getTracks: () => [{ stop() {} }] };
+          const track = controls({ stop() {} });
+          return { getTracks: () => [track], getVideoTracks: () => [track] };
         }
         const stream = canvas.captureStream(10);
+        controls(stream.getVideoTracks()[0]);
         const timer = setInterval(draw, 100);
         stream
           .getTracks()[0]
@@ -178,6 +201,16 @@ try {
         Object.defineProperty(navigator, "mediaDevices", { value: {} });
       Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
         value: getUserMedia,
+      });
+      Object.defineProperty(navigator.mediaDevices, "enumerateDevices", {
+        value: async () => [
+          {
+            kind: "videoinput",
+            deviceId: "rear-wide",
+            label: "Back wide camera",
+          },
+          { kind: "videoinput", deviceId: "front", label: "Front camera" },
+        ],
       });
     });
     const page = await context.newPage();
@@ -276,6 +309,48 @@ try {
   await counter.waitForFunction(
     () => document.querySelector(".payment-proof video")?.videoWidth > 0,
   );
+  await payment.getByLabel("Card camera selection").selectOption("front");
+  await counter.waitForFunction(() => window.cameraRequests.at(-1) === "front");
+  await payment.getByLabel("Card camera selection").selectOption("rear-wide");
+  await counter.waitForFunction(
+    () => window.cameraRequests.at(-1) === "rear-wide",
+  );
+  await payment
+    .getByRole("button", { name: "Widest view", exact: true })
+    .click();
+  assert.equal(
+    await counter.evaluate(() => window.zoomRequests.at(-1).advanced[0].zoom),
+    1,
+  );
+  // The counter has never opened Kitchen. Camera sizing must be owned by POS.
+  for (const viewport of [
+    { width: 820, height: 1180 },
+    { width: 1180, height: 820 },
+  ]) {
+    await counter.setViewportSize(viewport);
+    const frame = await payment.locator("video").evaluate((el) => ({
+      width: el.getBoundingClientRect().width,
+      height: el.getBoundingClientRect().height,
+      fit: getComputedStyle(el).objectFit,
+      container: el.closest(".modal-body").clientWidth,
+    }));
+    assert.equal(frame.fit, "contain");
+    assert.ok(
+      frame.height <= 340.5 && frame.width <= frame.container,
+      JSON.stringify(frame),
+    );
+    assert.ok(
+      await counter.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 2,
+      ),
+    );
+    await payment
+      .getByRole("button", { name: "Take photo", exact: true })
+      .scrollIntoViewIfNeeded();
+    await counter.screenshot({
+      path: `.tmp/payment-camera-${isWebkit ? "webkit" : "chromium"}-${viewport.width}.png`,
+    });
+  }
   await payment
     .getByRole("button", { name: "Take photo", exact: true })
     .click();
@@ -513,6 +588,18 @@ try {
     `insert into products(id,name,category,price,cost,"isAvailable") values(12,'Milk / Waste Full Cream','Drinks',0,10,true)`,
   );
   const cashier = await tablet("1357");
+  let failCashierDate = true;
+  await cashier.route("**/api/report-access", (route) =>
+    failCashierDate
+      ? route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({
+            message: "Cashier business date temporarily unavailable.",
+          }),
+        })
+      : route.continue(),
+  );
   await cashier
     .locator(".product-card")
     .filter({ hasText: foodName })
@@ -531,7 +618,92 @@ try {
   }
   await navigate(cashier, "Transaction");
   await cashier.getByText("Today only", { exact: true }).waitFor();
+  await cashier
+    .getByRole("heading", { name: "Report could not be verified" })
+    .waitFor();
+  await cashier
+    .getByText("Cashier business date temporarily unavailable.", {
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(
+    await cashier.getByText("Cash sales today", { exact: true }).count(),
+    0,
+  );
+  failCashierDate = false;
+  let reportRequests = 0;
+  cashier.on("request", (request) => {
+    if (request.url().endsWith("/api/data/rpc/report_transactions_v2"))
+      reportRequests++;
+  });
+  await cashier
+    .getByRole("button", { name: "Refresh report", exact: true })
+    .click();
   await cashier.getByText("Cash sales today", { exact: true }).waitFor();
+  await cashier.getByText("Grab today", { exact: true }).waitFor();
+  await cashier.getByText("Bank Transfer today", { exact: true }).waitFor();
+  await cashier.getByText("Cash sales − cash out", { exact: true }).waitFor();
+  assert.equal(
+    await cashier.getByText("Cash in today", { exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    await cashier
+      .getByText("Recorded drawer movement", { exact: true })
+      .count(),
+    0,
+  );
+  assert.equal(
+    reportRequests,
+    1,
+    "Refreshing after date failure must fetch exactly one report for the verified day",
+  );
+  for (const viewport of [
+    { width: 820, height: 1180 },
+    { width: 1180, height: 820 },
+  ]) {
+    await cashier.setViewportSize(viewport);
+    const summary = cashier.getByRole("region", {
+      name: "Today's transaction summary",
+    });
+    assert.ok(
+      (await summary.boundingBox()).y <
+        (await cashier.getByLabel("Search receipts").boundingBox()).y,
+      "Daily totals must appear before the receipt filters",
+    );
+    assert.ok(
+      await cashier.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 2,
+      ),
+    );
+    await cashier.screenshot({
+      path: `.tmp/cashier-summary-${isWebkit ? "webkit" : "chromium"}-${viewport.width}.png`,
+    });
+  }
+  await cashier.route(
+    "**/api/data/rpc/report_transactions_v2",
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await route
+        .fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ version: 2, totals: {} }),
+        })
+        .catch(() => {});
+    },
+  );
+  const timeoutMessage = await cashier.evaluate(async () => {
+    const { requestReport } = await import("/src/utils/reporting.js");
+    try {
+      await requestReport("report_transactions_v2", {}, undefined, 50);
+      return "did not time out";
+    } catch (error) {
+      return error.message;
+    }
+  });
+  assert.match(timeoutMessage, /taking too long/);
+  await cashier.unroute("**/api/data/rpc/report_transactions_v2");
   assert.equal(
     await cashier.getByRole("button", { name: "30 Days", exact: true }).count(),
     0,

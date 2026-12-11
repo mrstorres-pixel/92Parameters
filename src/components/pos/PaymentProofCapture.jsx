@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../../utils/secureApi";
+import { openProofCamera } from "../../utils/proofCamera";
+import "../../styles/pos.css";
 
 export default function PaymentProofCapture({
   method,
@@ -15,6 +17,9 @@ export default function PaymentProofCapture({
   const [camera, setCamera] = useState(false),
     [image, setImage] = useState(null),
     [busy, setBusy] = useState(false),
+    [devices, setDevices] = useState([]),
+    [deviceId, setDeviceId] = useState(""),
+    [zoom, setZoom] = useState(null),
     [error, setError] = useState("");
   const stop = () => {
     stream.current?.getTracks().forEach((track) => track.stop());
@@ -32,32 +37,34 @@ export default function PaymentProofCapture({
       video.current.srcObject = stream.current;
       video.current.play().catch(() => {});
     }
-  }, [camera]);
-  async function open() {
+  }, [camera, deviceId]);
+  async function open(selectedDevice = deviceId) {
     setBusy(true);
+    setCamera(false);
     try {
       setError("");
       stop();
-      const next = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1600 },
-          height: { ideal: 1200 },
-        },
-      });
+      const {
+        stream: next,
+        devices: available,
+        zoom: zoomRange,
+        deviceId: activeDevice,
+      } = await openProofCamera(navigator.mediaDevices, selectedDevice);
       if (!mounted.current) {
         next.getTracks().forEach((track) => track.stop());
         return;
       }
       stream.current = next;
+      setDevices(available);
+      setDeviceId(activeDevice);
+      setZoom(zoomRange);
       setCamera(true);
       setImage(null);
     } catch (e) {
       if (mounted.current)
         setError(
           e.name === "NotAllowedError"
-            ? "Allow camera access in Safari settings to capture proof."
+            ? "Allow camera access for this site in your browser settings, then try again."
             : "Camera unavailable. This payment method needs a fresh photo.",
         );
     } finally {
@@ -115,6 +122,43 @@ export default function PaymentProofCapture({
         <>
           {camera && (
             <>
+              {devices.length > 1 && (
+                <label className="form-group">
+                  Camera
+                  <select
+                    className="form-select"
+                    aria-label={`${method} camera selection`}
+                    value={deviceId}
+                    disabled={busy || disabled}
+                    onChange={(e) => open(e.target.value)}
+                  >
+                    {devices.map((device, index) => (
+                      <option key={device.deviceId} value={device.deviceId}>
+                        {device.label || `Camera ${index + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {zoom && (
+                <button
+                  className="btn btn-secondary"
+                  disabled={busy || disabled}
+                  onClick={async () => {
+                    try {
+                      await stream.current
+                        ?.getVideoTracks()[0]
+                        ?.applyConstraints({ advanced: [{ zoom: zoom.min }] });
+                    } catch {
+                      setError(
+                        "This camera could not change zoom. Try another camera above.",
+                      );
+                    }
+                  }}
+                >
+                  Widest view
+                </button>
+              )}
               <video
                 ref={video}
                 autoPlay
@@ -147,7 +191,7 @@ export default function PaymentProofCapture({
             <button
               className="btn btn-secondary"
               disabled={busy || disabled}
-              onClick={open}
+              onClick={() => open()}
             >
               {image ? "Retake photo" : "Open camera"}
             </button>
