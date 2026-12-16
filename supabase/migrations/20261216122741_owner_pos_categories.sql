@@ -189,3 +189,12 @@ do $$ declare f record; begin
 end $$;
 notify pgrst,'reload schema';
 commit;
+
+-- The SQL Editor displays this small readiness row after a successful install.
+select 'POS categories ready' as status,
+       jsonb_array_length(catalog->'categories') as active_categories,
+       jsonb_array_length(catalog->'products') as products,
+       not has_function_privilege('anon','public.app_pos_catalog_v1(bigint)','EXECUTE') as public_access_blocked,
+       position('product."checkoutReportingType"' in pg_get_functiondef('public.app_checkout_v1(bigint,jsonb,text)'::regprocedure))>0 as checkout_ready,
+       position('p."checkoutReportingType"' in pg_get_functiondef('public.app_dispatch_v1(bigint,uuid,integer,jsonb,uuid)'::regprocedure))>0 as kitchen_ready
+from (select public.app_pos_catalog_v1() as catalog) snapshot;

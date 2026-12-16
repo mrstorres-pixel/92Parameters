@@ -4,7 +4,7 @@ The owner controls are prepared on the `owner-pos-categories` branch. Apply the 
 
 1. Open [the category SQL file](https://github.com/mrstorres-pixel/92Parameters/blob/owner-pos-categories/supabase/migrations/20261216122741_owner_pos_categories.sql) and copy its **entire contents**.
 2. Open [the café SQL Editor](https://supabase.com/dashboard/project/glbrfvqdtwvwzxbumeac/sql/new), paste the SQL, and click **Run**.
-3. Send the result back in chat. The expected result is **Success — no rows returned**. If an error appears, send its wording so it can be addressed before activation.
+3. Send the result back in chat. The expected result is a row labeled **POS categories ready**, with category/product counts and the three readiness checks set to **true**. If an error appears, send its wording so it can be addressed before activation.
 
 No environment variables or API keys need changing. Existing categories and any additional labels used by products are imported automatically. The migration is transactional and can be rerun without restoring removed categories. It also preserves the installed kitchen conflict repair.
 
