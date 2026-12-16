@@ -16,13 +16,17 @@ import ProductGrid from '../components/pos/ProductGrid';
 import CartPanel from '../components/pos/CartPanel';
 import PaymentModal from '../components/pos/PaymentModal';
 import ReceiptModal from '../components/pos/ReceiptModal';
-import { CATEGORIES } from '../config/categories';
+import usePosCatalog from '../hooks/usePosCatalog';
+import CategoryManager from '../components/products/CategoryManager';
+import CatalogState from '../components/products/CatalogState';
 import {api,secureBackend} from '../utils/secureApi';
 import {pollRetryDelay} from '../utils/polling';
 import '../styles/pos.css';
 
 export default function PointOfSale() {
-  const [products, setProducts] = useState([]);
+  const catalog=usePosCatalog();
+  const products=catalog.data?.products || [],CATEGORIES=catalog.groups;
+  const [showCategories,setShowCategories]=useState(false);
   const [category, setCategory] = useState('All');
   const [subCategory, setSubCategory] = useState('All');
   const [search, setSearch] = useState('');
@@ -55,7 +59,6 @@ export default function PointOfSale() {
   const toast = useToast();
 
   useEffect(() => {
-    db.products.toArray().then(setProducts);
     refreshBills({background:true});
     const interval = setInterval(()=>refreshBills({background:true}), 10000);
     const onFocus = () => refreshBills({background:true});
@@ -67,6 +70,11 @@ export default function PointOfSale() {
       document.removeEventListener('visibilitychange',onFocus);
     };
   }, []);
+  useEffect(()=>{
+    if(catalog.status!=='ready')return;
+    if(category!=='All'&&!Object.hasOwn(CATEGORIES,category)){setCategory('All');setSubCategory('All');}
+    else if(subCategory!=='All'&&!(CATEGORIES[category]||[]).includes(subCategory))setSubCategory('All');
+  },[catalog.data]);
 
   async function refreshBills({background=false}={}) {
     const poll=billRefreshRef.current;
@@ -483,6 +491,7 @@ export default function PointOfSale() {
     }
   }
 
+  if(catalog.status!=='ready'&&!showCategories&&!showPayment&&!receipt&&!showQrScanner)return <CatalogState catalog={catalog}/>;
   return (
     <div className="pos-layout">
       <div className="pos-menu" inert={showPayment || isProcessingPayment || sendingKitchen || loadingOrder || savingBill ? '' : undefined}>
@@ -503,6 +512,7 @@ export default function PointOfSale() {
               </div>
             </div>
           )}
+          {secureBackend&&currentStaff?.role==='owner'&&<button className="btn btn-secondary" style={{alignSelf:'flex-start',minHeight:48}} onClick={()=>setShowCategories(true)}>Manage categories</button>}
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <div className="tabs" style={{ marginBottom: 0 }}>
               {['All', ...Object.keys(CATEGORIES)].map(c => (
@@ -604,6 +614,7 @@ export default function PointOfSale() {
       )}
       {showPayment && <PaymentModal checkoutKey={checkoutKey} sendFood={secureBackend&&hasFood} total={Math.max(0, calcCartTotal(cart, orderDiscount, 0, orderDiscountAmount, 0) - Math.min(selectedCustomer ? getRedeemableAmount(selectedCustomer, calcCartTotal(cart, orderDiscount, 0, orderDiscountAmount, 0)) : 0, Math.max(0, Number(loyaltyRedeemAmount || 0))))} onConfirm={handlePayment} onClose={() => { if (!isProcessingPayment) setShowPayment(false); }} isProcessing={isProcessingPayment} />}
       {receipt && <ReceiptModal transaction={receipt} onClose={() => setReceipt(null)} />}
+      {showCategories&&<CategoryManager onClose={()=>setShowCategories(false)}/>}
     </div>
   );
 }

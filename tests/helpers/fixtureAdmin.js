@@ -61,7 +61,14 @@ export function fixtureAdmin(db) {
         conditions = [];
       for (const [field, expression] of url.searchParams) {
         if (
-          ["select", "order", "limit", "offset", "on_conflict"].includes(field)
+          [
+            "select",
+            "order",
+            "limit",
+            "offset",
+            "on_conflict",
+            "columns",
+          ].includes(field)
         )
           continue;
         ident(field);

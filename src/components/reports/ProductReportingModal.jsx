@@ -6,6 +6,7 @@ import "../../styles/reports.css";
 export default function ProductReportingModal({ product, onClose, onSaved }) {
   const [type, setType] = useState(
     product.reportingType ||
+      product.checkoutReportingType ||
       (/milk\s*\/\s*waste/i.test(product.name)
         ? "waste"
         : product.category === "Takeout Box"
