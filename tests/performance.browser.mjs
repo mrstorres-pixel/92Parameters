@@ -62,6 +62,15 @@ try {
         ? reply(owner)
         : reply({ error: "Sign in required" }, 401);
     }
+    if (url.pathname === "/api/pos-catalog")
+      return reply({
+        revision: 1,
+        categories: [
+          { id: 1, name: "Food", parent_id: null, productCount: 0 },
+          { id: 2, name: "Drinks", parent_id: null, productCount: 0 },
+        ],
+        products: [],
+      });
     if (url.pathname === "/api/orders") {
       orderStarted = true;
       startOrders();

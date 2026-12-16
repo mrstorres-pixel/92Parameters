@@ -1,5 +1,5 @@
 export function reportProductSnapshot(product) {
-  let reportingType = product.reportingType;
+  let reportingType = product.reportingType || product.checkoutReportingType;
   const name = String(product.name || "")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");

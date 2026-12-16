@@ -8,13 +8,21 @@ import { useToast } from '../components/common/Toast';
 import { formatCurrency } from '../utils/formatters';
 import {secureBackend} from '../utils/secureApi';
 import {isRetiredMilkProduct} from '../utils/posRules';
-import { CATEGORIES } from '../config/categories';
+import usePosCatalog from '../hooks/usePosCatalog';
+import CategoryManager from '../components/products/CategoryManager';
+import CatalogState from '../components/products/CatalogState';
 import ProductReportingModal from '../components/reports/ProductReportingModal';
 
 const empty = { name: '', category: 'Drinks', subCategory: '', price: '', cost: '', isAvailable: true, emoji: '☕' };
+function defaultPreparation(category) {
+  const name=String(category).toLowerCase();
+  if(name==='food')return 'kitchen';
+  return ['drinks','takeout box'].includes(name)?'none':'';
+}
 
 export default function ProductManagement() {
-  const [products, setProducts] = useState([]);
+  const catalog=usePosCatalog(),products=catalog.data?.products || [],CATEGORIES=catalog.groups;
+  const [showCategories,setShowCategories]=useState(false);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [recipeProduct, setRecipeProduct] = useState(null);
@@ -27,22 +35,27 @@ export default function ProductManagement() {
   const isOwner = currentStaff?.role === 'owner';
   const toast = useToast();
 
-  useEffect(() => { load(); }, []);
-  async function load() { setProducts(await db.products.toArray()); }
+  async function load() { await catalog.refresh(true); }
+  useEffect(()=>{
+    if(catalog.status!=='ready')return;
+    if(categoryFilter!=='All'&&!Object.hasOwn(CATEGORIES,categoryFilter)){setCategoryFilter('All');setSubCategoryFilter('All');}
+    else if(subCategoryFilter!=='All'&&!(categoryFilter==='All'?Object.values(CATEGORIES).flat():CATEGORIES[categoryFilter]||[]).includes(subCategoryFilter))setSubCategoryFilter('All');
+  },[catalog.data]);
 
-  function openNew() { setForm(empty); setEditing('new'); }
-  function openEdit(p) { setForm({ ...p }); setEditing(p.id); }
+  function openNew() { const category=Object.hasOwn(CATEGORIES,'Drinks')?'Drinks':Object.keys(CATEGORIES)[0];setForm({...empty,category,reportingType:category.toLowerCase()==='takeout box'?'packaging':'sale',prepStation:defaultPreparation(category)}); setEditing('new'); }
+  function openEdit(p) { setForm({ ...p,prepStation:p.prepStation ?? (p.category==='Food'?'kitchen':'none') }); setEditing(p.id); }
 
   async function save() {
     if (!form.name || form.price === '') { toast('Name and price are required', 'error'); return; }
     if (Number(form.price) < 0 || Number(form.cost || 0) < 0) { toast('Price and cost cannot be negative', 'error'); return; }
+    if(editing==='new'&&!form.prepStation){toast('Choose preparation routing for this product.','error');return;}
     try {
       const data = { ...form, price: Number(form.price), cost: Number(form.cost || 0),...(isRetiredMilkProduct(form)?{isAvailable:false}:{}) };
       if (editing === 'new') { await db.products.add(data); toast('Product added'); }
       else { await db.products.update(editing, data); toast('Product updated'); }
       setEditing(null); load();
-    } catch {
-      toast('Could not save product. Please check the connection.', 'error');
+    } catch (error) {
+      toast(error.message || 'Could not save product. Please check the connection.', 'error');
     }
   }
 
@@ -86,11 +99,12 @@ export default function ProductManagement() {
     return matchesSearch && matchesCategory && matchesSubCategory;
   });
 
+  if(catalog.status!=='ready'&&!showCategories)return <CatalogState catalog={catalog}/>;
   return (
     <div className="animate-fade">
       <div className="page-header">
         <h2>Product Management</h2>
-        <button className="btn btn-primary" onClick={openNew}><Plus size={16} /> Add Product</button>
+        <div className="flex gap-8">{isOwner&&secureBackend&&<button className="btn btn-secondary" style={{minHeight:48}} onClick={()=>setShowCategories(true)}>Manage categories</button>}<button className="btn btn-primary" onClick={openNew} disabled={catalog.status!=='ready'}><Plus size={16} /> Add Product</button></div>
       </div>
       <div className="toolbar">
         <div className="search-bar"><Search size={16} /><input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} /></div>
@@ -149,7 +163,7 @@ export default function ProductManagement() {
           <><button className="btn btn-secondary" onClick={() => setEditing(null)}>Cancel</button><button className="btn btn-primary" onClick={save}>Save</button></>
         }>
           <div className="form-row">
-            <div className="form-group"><label className="form-label">Name</label><input className="form-input" value={form.name} onChange={e => setForm({...form, name: e.target.value})} /></div>
+            <div className="form-group"><label className="form-label">Name</label><input aria-label="Product name" className="form-input" value={form.name} onChange={e => setForm({...form, name: e.target.value})} /></div>
             <div className="form-group">
               <label className="form-label">Emoji (1 max)</label>
               <input 
@@ -167,23 +181,23 @@ export default function ProductManagement() {
           </div>
           <div className="form-row">
             <div className="form-group"><label className="form-label">Category</label>
-              <select className="form-select" value={form.category} onChange={e => setForm({...form, category: e.target.value, subCategory: ''})}>
+              <select aria-label="Product category" className="form-select" value={form.category} onChange={e => setForm({...form, category: e.target.value, subCategory: '',...(editing==='new'?{prepStation:defaultPreparation(e.target.value)}:{})})}>
                 {Object.keys(CATEGORIES).map(c => <option key={c}>{c}</option>)}
               </select>
             </div>
             <div className="form-group"><label className="form-label">Sub-Category</label>
-              <select className="form-select" value={form.subCategory} onChange={e => setForm({...form, subCategory: e.target.value})}>
+              <select aria-label="Product subcategory" className="form-select" value={form.subCategory} onChange={e => setForm({...form, subCategory: e.target.value})}>
                 <option value="">Select Sub-Category</option>
                 {CATEGORIES[form.category]?.map(sc => <option key={sc}>{sc}</option>)}
               </select>
             </div>
           </div>
           <div className="form-row">
-            <div className="form-group"><label className="form-label">Price (₱)</label><input className="form-input" type="number" value={form.price} onChange={e => setForm({...form, price: e.target.value})} /></div>
+            <div className="form-group"><label className="form-label">Price (₱)</label><input aria-label="Product price" className="form-input" type="number" value={form.price} onChange={e => setForm({...form, price: e.target.value})} /></div>
             <div className="form-group"><label className="form-label">Cost (₱)</label><input className="form-input" type="number" value={form.cost} onChange={e => setForm({...form, cost: e.target.value})} /></div>
           </div>
           <div className="form-group">
-            {secureBackend&&<label className="form-label">Preparation routing<select className="form-select" value={form.prepStation || ''} onChange={e=>setForm({...form,prepStation:e.target.value || null})}><option value="">Automatic (Food → kitchen)</option><option value="kitchen">Kitchen</option><option value="none">No kitchen ticket</option></select></label>}
+            {secureBackend&&<><label className="form-label">Preparation routing<select className="form-select" value={form.prepStation || ''} onChange={e=>setForm({...form,prepStation:e.target.value || null})}><option value="">Choose preparation…</option><option value="kitchen">Kitchen</option><option value="none">No kitchen ticket</option></select></label>{editing==='new'&&<label className="form-label">Product type<select className="form-select" value={form.reportingType} onChange={e=>setForm({...form,reportingType:e.target.value})}><option value="sale">Customer item</option><option value="packaging">Packaging</option><option value="waste">Waste</option></select></label>}</>}
             <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <input type="checkbox" disabled={isRetiredMilkProduct(form)} checked={!isRetiredMilkProduct(form)&&form.isAvailable} onChange={e => setForm({...form, isAvailable: e.target.checked})} /> {isRetiredMilkProduct(form)?'Retired — historical records preserved':'Available for sale'}
             </label>
@@ -191,6 +205,7 @@ export default function ProductManagement() {
         </Modal>
       )}
 
+      {showCategories&&<CategoryManager onClose={()=>setShowCategories(false)}/>}
       {recipeProduct && (
         <RecipeModal product={recipeProduct} onClose={() => setRecipeProduct(null)} />
       )}

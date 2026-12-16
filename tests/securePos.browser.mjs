@@ -14,8 +14,9 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "fixture-service-key";
 process.env.SECURE_CUTOVER_ACTIVE = "true";
 const db = await createSecureDb();
 await db.exec(
-  `alter table products add column "isAvailable" boolean default true;`,
+  `alter table products add column "isAvailable" boolean default true, add column emoji text;create sequence fixture_product_ids start 100;alter table products alter column id set default nextval('fixture_product_ids');`,
 );
+await db.exec(await sql("20261216122741_owner_pos_categories.sql"));
 await prepareTestPins(db);
 await db.exec(await sql("20261123123554_secure_pos_cutover.sql"));
 const fixture = fixtureAdmin(db),
@@ -238,6 +239,136 @@ try {
     403,
   );
   const foodName = "Food with a long preparation note";
+  // Owner category operations flow through the actual API and PostgreSQL.
+  const observer = await tablet("1357");
+  await observer.locator(".product-card").filter({ hasText: foodName }).click();
+  assert.equal(
+    await observer
+      .getByRole("button", { name: "Manage categories", exact: true })
+      .count(),
+    0,
+  );
+  await observer
+    .locator(".tabs")
+    .getByRole("button", { name: "Food", exact: true })
+    .click();
+  await counter.locator(".product-card").filter({ hasText: foodName }).click();
+  await counter
+    .getByRole("button", { name: "Manage categories", exact: true })
+    .click();
+  const categoriesDialog = counter.getByRole("dialog", {
+    name: "Manage POS categories",
+    exact: true,
+  });
+  await categoriesDialog
+    .getByLabel("Category name", { exact: true })
+    .fill("Seasonal");
+  await categoriesDialog
+    .getByRole("button", { name: "Add category", exact: true })
+    .click();
+  await categoriesDialog
+    .getByLabel("Category level")
+    .selectOption({ label: "Subcategory of Seasonal" });
+  await categoriesDialog
+    .getByLabel("Category name", { exact: true })
+    .fill("Special menu");
+  await categoriesDialog
+    .getByRole("button", { name: "Add subcategory", exact: true })
+    .click();
+  await categoriesDialog
+    .getByRole("button", { name: "Remove category Food", exact: true })
+    .click();
+  await categoriesDialog
+    .getByLabel("Move to category")
+    .selectOption({ label: "Seasonal" });
+  await categoriesDialog
+    .getByLabel("Move to subcategory")
+    .selectOption({ label: "Special menu" });
+  for (const viewport of [
+    { width: 820, height: 1180 },
+    { width: 1180, height: 820 },
+  ]) {
+    await counter.setViewportSize(viewport);
+    assert.ok(
+      await counter.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 2,
+      ),
+    );
+    await categoriesDialog
+      .getByRole("button", { name: "Confirm removal", exact: true })
+      .scrollIntoViewIfNeeded();
+    await counter.screenshot({
+      path: `.tmp/category-removal-${isWebkit ? "webkit" : "chromium"}-${viewport.width}.png`,
+    });
+  }
+  await categoriesDialog
+    .getByRole("button", { name: "Confirm removal", exact: true })
+    .click();
+  await categoriesDialog
+    .getByRole("button", { name: "Remove category Seasonal", exact: true })
+    .waitFor();
+  assert.equal(
+    await categoriesDialog
+      .getByRole("button", { name: "Remove category Food", exact: true })
+      .count(),
+    0,
+  );
+  await categoriesDialog
+    .getByRole("button", { name: "Done", exact: true })
+    .click();
+  await counter.locator(".cart-item").filter({ hasText: foodName }).waitFor();
+  await counter.getByRole("button", { name: "Clear", exact: true }).click();
+  await observer.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => false,
+    });
+    window.dispatchEvent(new Event("focus"));
+  });
+  await observer
+    .locator(".tabs")
+    .getByRole("button", { name: "Seasonal", exact: true })
+    .waitFor();
+  assert.equal(
+    await observer
+      .locator(".tabs")
+      .getByRole("button", { name: "Food", exact: true })
+      .count(),
+    0,
+  );
+  assert.equal(
+    await observer.locator(".cart-item").filter({ hasText: foodName }).count(),
+    1,
+    "Category updates must not replace existing carts",
+  );
+  await observer.route("**/api/pos-catalog*", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ message: "Catalog temporarily unavailable" }),
+    }),
+  );
+  await observer.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await observer
+    .getByRole("alert")
+    .filter({ hasText: "Catalog temporarily unavailable" })
+    .waitFor();
+  assert.equal(
+    await observer.getByText("No products found", { exact: true }).count(),
+    0,
+  );
+  await observer.unroute("**/api/pos-catalog*");
+  await observer
+    .getByRole("button", { name: "Retry products and categories", exact: true })
+    .click();
+  await observer.locator(".cart-item").filter({ hasText: foodName }).waitFor();
+  await observer
+    .locator(".product-card")
+    .filter({ hasText: foodName })
+    .waitFor();
+  console.log(
+    "PASS: owner category creation, subcategories, atomic product move, removal, tablet synchronization and cart preservation.",
+  );
   await kitchen
     .getByRole("status")
     .filter({ hasText: /^Connected/ })
@@ -745,6 +876,36 @@ try {
     0,
   );
   await navigate(counter, "Products");
+  await counter
+    .getByRole("button", { name: "Manage categories", exact: true })
+    .click();
+  await counter
+    .getByRole("dialog", { name: "Manage POS categories", exact: true })
+    .getByRole("button", { name: "Done", exact: true })
+    .click();
+  await counter
+    .getByRole("button", { name: "Add Product", exact: true })
+    .click();
+  const newProduct = counter.getByRole("dialog", {
+    name: "Add Product",
+    exact: true,
+  });
+  await newProduct
+    .getByLabel("Product name", { exact: true })
+    .fill("Seasonal dessert");
+  await newProduct
+    .getByLabel("Product category", { exact: true })
+    .selectOption("Seasonal");
+  await newProduct
+    .getByLabel("Product subcategory", { exact: true })
+    .selectOption("Special menu");
+  await newProduct.getByLabel("Product price", { exact: true }).fill("90");
+  await newProduct.getByLabel("Preparation routing").selectOption("none");
+  await newProduct.getByRole("button", { name: "Save", exact: true }).click();
+  await counter
+    .getByRole("row")
+    .filter({ hasText: "Seasonal dessert" })
+    .waitFor();
   await counter
     .getByRole("row")
     .filter({ hasText: foodName })

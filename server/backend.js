@@ -366,6 +366,53 @@ export function createHandler({
       res.cafeActor = actor;
       const requestNow = clock();
       const today = actor.role === "cashier" ? cashierBounds(requestNow) : null;
+      if (
+        path === "pos-catalog" ||
+        path === "pos-categories" ||
+        /^pos-categories\/\d+\/remove$/.test(path)
+      ) {
+        requireRole(actor, path === "pos-catalog" ? COUNTER : ["owner"]);
+        if (req.method !== (path === "pos-catalog" ? "GET" : "POST"))
+          fail(405, "Unsupported category operation.");
+        let result;
+        if (path === "pos-catalog") {
+          const revision = url.searchParams.get("revision");
+          if (
+            revision !== null &&
+            (!/^\d+$/.test(revision) || !Number.isSafeInteger(Number(revision)))
+          )
+            fail(400, "Invalid catalog revision.");
+          result = await admin.rpc("app_pos_catalog_v1", {
+            p_revision: revision === null ? null : Number(revision),
+          });
+        } else {
+          if (!Number.isSafeInteger(body.revision))
+            fail(400, "Refresh categories before saving.");
+          result =
+            path === "pos-categories"
+              ? await admin.rpc("app_pos_category_add_v1", {
+                  p_actor: actor.id,
+                  p_name: body.name,
+                  p_parent: body.parentId ?? null,
+                  p_revision: body.revision,
+                })
+              : await admin.rpc("app_pos_category_remove_v1", {
+                  p_actor: actor.id,
+                  p_id: Number(path.split("/")[1]),
+                  p_revision: body.revision,
+                  p_destination: body.destinationId ?? null,
+                  p_subcategory: body.subcategoryId ?? null,
+                });
+        }
+        if (
+          ["PGRST202", "42883", "42P01", "42703"].includes(result.error?.code)
+        )
+          fail(
+            503,
+            "POS categories need database setup. Ask the owner to run the category migration, then retry.",
+          );
+        return send(res, 200, unwrap(result));
+      }
       if (path === "report-access" && req.method === "GET") {
         requireRole(actor, COUNTER);
         return send(res, 200, {
